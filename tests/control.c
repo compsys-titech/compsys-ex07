@@ -85,4 +85,7 @@ void test_control(void)
     check_decode(0x40218233u,0x33,4,0,3,2,32,0,INS_SUB,6);
     check_decode(0,0,0,0,0,0,0,0,INS_UNSUPPORTED,0);
     check_decode(0x00000013u,0x13,0,0,0,0,0,0,INS_ADDI,2);
+
+    begin_case("A10 SUB with an extra funct7 bit is unsupported");
+    check_decode(0x42218233u,0x33,4,0,3,2,0x21,0,INS_UNSUPPORTED,0);
 }
