@@ -36,7 +36,7 @@ $makeExe = (Get-Command mingw32-make.exe -CommandType Application).Source
 
 PATHにない場合は、それぞれに実在する `gcc.exe` と `mingw32-make.exe` のフルパスを指定します。手元の `make.exe` がGNU Makeならそちらも使えます。コンパイラを明示すると、見つからない場合は `ENV` になります。`CC` は実行ファイル1個、`CFLAGS` と `LDFLAGS` は空白で区切ったフラグです。環境設定を恒久的に変更する必要はありません。
 
-**確認済み環境**　macOS 27.2.1（26B131）、MacBook Air／Apple M4・arm64、Apple Clang 17.0.0、GNU Make 3.81、Git 2.56.1。正解・別解を `-O0` と `-O2` で検査しました。第7回のDebian独立検証、Windows x64および西8実習室での実機確認は初回公開時点では未実施です。
+**確認済み環境**　macOS 27.2.1（26B131）、MacBook Air／Apple M4・arm64、GNU Make 3.81、Git 2.56.1。Apple Clangは準備時に17.0.0、公開版の検証時に21.0.0を実測しました。公開版では正解・別解を `-O0` と `-O2` で検査し、Clang 21でASan＋UBSanも確認しました。第7回のDebian独立検証、Windows x64および西8実習室での実機確認は初回公開時点では未実施です。
 
 ## 配布部品と編集範囲
 
