@@ -36,7 +36,9 @@ $makeExe = (Get-Command mingw32-make.exe -CommandType Application).Source
 
 PATHにない場合は、それぞれに実在する `gcc.exe` と `mingw32-make.exe` のフルパスを指定します。手元の `make.exe` がGNU Makeならそちらも使えます。コンパイラを明示すると、見つからない場合は `ENV` になります。`CC` は実行ファイル1個、`CFLAGS` と `LDFLAGS` は空白で区切ったフラグです。環境設定を恒久的に変更する必要はありません。
 
-**確認済み環境**　macOS 27.2.1（26B131）、MacBook Air／Apple M4・arm64、GNU Make 3.81、Git 2.56.1。Apple Clangは準備時に17.0.0、公開版の検証時に21.0.0を実測しました。公開版では正解・別解を `-O0` と `-O2` で検査し、Clang 21でASan＋UBSanも確認しました。第7回のDebian独立検証、Windows x64および西8実習室での実機確認は初回公開時点では未実施です。
+**確認済み環境**　macOS 27.2.1／Apple M4（arm64）・GNU Make 3.81では、Apple Clang 21で正解・別解の `-O0`・`-O2` とASan＋UBSanを確認しました。準備時のClang 17は併用Sanitizerの起動を確認できていません。
+
+Debian GNU/Linux 13.6（trixie、x86_64、AMD EPYC 9V74）、GCC 14.2.0（Debian 14.2.0-19）、GNU Make 4.4.1でも独立に検証しました。[検証した技術基盤](https://github.com/compsys-titech/compsys-ex07/commit/3d3062abcc22938e6f57a336b243607193246ba1)の正解・別解は両最適化とASan＋UBSanで11ターゲットを通過しました。標準の学生ケースS01のみを含む完成版では、制御検査が81ケース・1,359比較、`make test-a` が128ケース・3,998比較、`make test-student` が158ケース・70,791比較です。独自ケースを加えると件数は変わります。Windows x64と西8実習室は実機確認待ちです。
 
 ## 配布部品と編集範囲
 
