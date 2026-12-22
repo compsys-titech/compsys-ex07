@@ -77,39 +77,59 @@ function Stop-OwnedTree([int]$ParentId) {
 }
 $guard = "$run/guard.exe"
 $bootstrapArgs = @('-std=c17','-Wall','-Wextra','-Wpedantic','tools/guard.c','-lshell32','-o',$guard)
-$bootstrap = $null
+# Keep the process handle from Start through ExitCode. On Windows PowerShell
+# 5.1, Start-Process -PassThru with redirection can lose it before the wait.
+$bootstrap = New-Object System.Diagnostics.Process
+$started = $false
+$outFile = $errFile = $null
 try {
-    $argumentLine = ($bootstrapArgs | ForEach-Object { Quote-Argument $_ }) -join ' '
-    $bootstrap = Start-Process -FilePath $ccPath -ArgumentList $argumentLine -NoNewWindow -PassThru -RedirectStandardOutput "$run/bootstrap.stdout" -RedirectStandardError "$run/bootstrap.stderr"
+    $bootstrap.StartInfo.FileName = $ccPath
+    $bootstrap.StartInfo.WorkingDirectory = (Get-Location).Path
+    $bootstrap.StartInfo.Arguments = ($bootstrapArgs | ForEach-Object { Quote-Argument $_ }) -join ' '
+    $bootstrap.StartInfo.UseShellExecute = $false
+    $bootstrap.StartInfo.RedirectStandardOutput = $true
+    $bootstrap.StartInfo.RedirectStandardError = $true
+    $outFile = [IO.File]::Create((Join-Path (Get-Location) "$run/bootstrap.stdout"))
+    $errFile = [IO.File]::Create((Join-Path (Get-Location) "$run/bootstrap.stderr"))
+    $started = $bootstrap.Start()
+    if (-not $started) { throw '[ENV] cannot start compiler' }
+    $outTask = $bootstrap.StandardOutput.BaseStream.CopyToAsync($outFile)
+    $errTask = $bootstrap.StandardError.BaseStream.CopyToAsync($errFile)
     "pid=$($bootstrap.Id)" | Set-Content "$run/bootstrap.meta"
-    if (-not $bootstrap.WaitForExit($buildSeconds * 1000)) {
-        Stop-OwnedTree $bootstrap.Id
-        $bootstrap.WaitForExit()
-        throw '[ENV] compiler bootstrap timeout'
-    }
+    $timedOut = -not $bootstrap.WaitForExit($buildSeconds * 1000)
+    if ($timedOut) { Stop-OwnedTree $bootstrap.Id }
     $bootstrap.WaitForExit()
     "raw_exit=$($bootstrap.ExitCode)" | Add-Content "$run/bootstrap.meta"
+    [void]$outTask.GetAwaiter().GetResult()
+    [void]$errTask.GetAwaiter().GetResult()
+    $outFile.Dispose()
+    $errFile.Dispose()
+    if ($timedOut) { throw '[ENV] compiler bootstrap timeout' }
     if ($bootstrap.ExitCode -ne 0) { throw '[ENV] cannot build native monitor; check compiler' }
 } catch {
-    if (Test-Path "$run/bootstrap.stderr") { Get-Content "$run/bootstrap.stderr" }
     Write-Output $_
+    if ($null -ne $errFile) { $errFile.Dispose(); Get-Content "$run/bootstrap.stderr" }
     exit 2
 } finally {
-    if ($null -ne $bootstrap) {
-        if (-not $bootstrap.HasExited) { Stop-OwnedTree $bootstrap.Id; $bootstrap.WaitForExit() }
-        $bootstrap.Dispose()
-    }
+    if ($started -and -not $bootstrap.HasExited) { Stop-OwnedTree $bootstrap.Id; $bootstrap.WaitForExit() }
+    $bootstrap.Dispose()
+    if ($null -ne $outFile) { $outFile.Dispose() }
+    if ($null -ne $errFile) { $errFile.Dispose() }
 }
 $script:serial = 0
 $script:childRC = 0
-function Invoke-Monitored([string]$Label,[string]$Completion,[int]$Duration,[string[]]$Command) {
+function Invoke-Monitored([string]$Label,[string]$Completion,[int]$Duration,[string[]]$Command,[string]$SaveStdout = '') {
     $script:serial++
     $prefix = '{0}/{1:D3}-{2}' -f $run,$script:serial,$Label
     try {
         & $guard run "$Duration" "$limit" $prefix $Completion @Command
         $script:childRC = $LASTEXITCODE
     } catch { Write-Output "[RUNTIME] cannot execute native monitor: $_"; $script:childRC = 7 }
-    if (Test-Path "$prefix.stdout") { [Console]::Write([IO.File]::ReadAllText((Join-Path (Get-Location) "$prefix.stdout"))) }
+    if (Test-Path "$prefix.stdout") {
+        # Console.Write bypasses the pipeline. Preserve the exact child bytes.
+        if ($SaveStdout) { Copy-Item -LiteralPath "$prefix.stdout" -Destination $SaveStdout }
+        [Console]::Write([IO.File]::ReadAllText((Join-Path (Get-Location) "$prefix.stdout")))
+    }
     if (Test-Path "$prefix.stderr") { [Console]::Error.Write([IO.File]::ReadAllText((Join-Path (Get-Location) "$prefix.stderr"))) }
 }
 function Build-Program([string]$Label,[string]$Output,[string[]]$Sources) {
@@ -118,9 +138,9 @@ function Build-Program([string]$Label,[string]$Output,[string[]]$Sources) {
     Invoke-Monitored "build-$Label" '-' $buildSeconds $command
     if ($script:childRC -ne 0) { Write-Output "[BUILD] $Label compilation/link failed"; $script:childRC = 4 }
 }
-Invoke-Monitored 'compiler-version' '-' $buildSeconds @($ccPath,'--version') | Out-File "$run/compiler.txt" -Encoding UTF8
+Invoke-Monitored 'compiler-version' '-' $buildSeconds @($ccPath,'--version') "$run/compiler.txt"
 if ($script:childRC -ne 0) { Write-Output '[ENV] compiler version query failed'; exit 2 }
-Invoke-Monitored 'compiler-target' '-' $buildSeconds @($ccPath,'-dumpmachine') | Out-File "$run/target.txt" -Encoding UTF8
+Invoke-Monitored 'compiler-target' '-' $buildSeconds @($ccPath,'-dumpmachine') "$run/target.txt"
 if ($script:childRC -ne 0) { Write-Output '[ENV] compiler target query failed'; exit 2 }
 Build-Program 'probe' "$run/probe.exe" @('tools/probe.c')
 if ($script:childRC -ne 0) { Write-Output '[ENV] native C17 probe did not build'; exit 2 }

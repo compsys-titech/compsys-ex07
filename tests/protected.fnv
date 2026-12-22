@@ -24,5 +24,5 @@ b778120737ddcdb8 tests/parts.c
 f4ae78ef8b398dbd tests/student_cases.original.c
 4f96f12a0a524b61 tools/guard.c
 f652b84fe4b6b01e tools/probe.c
-e7337ca4d630286a tools/run.ps1
+f77217928809324e tools/run.ps1
 918056e8ce4832f2 tools/run.sh
